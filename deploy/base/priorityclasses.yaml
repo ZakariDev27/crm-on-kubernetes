@@ -1,0 +1,18 @@
+# Interactive pods are scheduled first and may preempt batch work when a zone is
+# lost. See architecture/03-kubernetes-platform.md.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: crm-interactive
+value: 100000
+globalDefault: false
+description: User-facing CRM workloads.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: crm-batch
+value: 10000
+globalDefault: false
+preemptionPolicy: Never
+description: Background CRM jobs. Yields capacity to interactive workloads.

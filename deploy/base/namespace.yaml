@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crm
+  labels:
+    app.kubernetes.io/part-of: tidewater-crm
+    # Pod Security Admission: reject anything that is not a restricted pod.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

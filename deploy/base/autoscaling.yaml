@@ -1,0 +1,52 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: crm-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: crm-api
+  minReplicas: 6
+  maxReplicas: 24
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100        # may double every 30 seconds
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 25         # sheds at most a quarter per minute
+          periodSeconds: 60
+---
+# Workers scale on queue depth, which CPU does not reflect.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: crm-worker
+spec:
+  scaleTargetRef:
+    name: crm-worker
+  minReplicaCount: 2
+  maxReplicaCount: 12
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: nats-jetstream
+      metadata:
+        natsServerMonitoringEndpoint: nats.crm-messaging.svc.cluster.local:8222
+        account: $G
+        stream: CRM_EVENTS
+        consumer: crm-worker
+        lagThreshold: "20"   # one replica per 20 pending messages

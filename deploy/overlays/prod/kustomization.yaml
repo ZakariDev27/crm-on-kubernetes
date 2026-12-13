@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+# The delivery pipeline replaces these tags with image digests in the pull
+# request that promotes a release.
+images:
+  - name: ghcr.io/zakaridev27/crm-api
+    newTag: 1.4.2
+  - name: ghcr.io/zakaridev27/crm-web
+    newTag: 1.4.2
+labels:
+  - pairs:
+      app.kubernetes.io/version: 1.4.2
+    includeTemplates: true
+patches:
+  - path: workload-identity.yaml

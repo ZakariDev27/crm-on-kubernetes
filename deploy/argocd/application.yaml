@@ -1,0 +1,33 @@
+# Argo CD reconciles production to the prod overlay on the main branch.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crm-prod
+  namespace: argocd
+spec:
+  project: crm
+  source:
+    repoURL: https://github.com/ZakariDev27/crm-on-kubernetes.git
+    targetRevision: main
+    path: deploy/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crm
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true    # manual changes in the cluster are reverted
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+  # The autoscalers own replica counts, so Argo CD must not fight them.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

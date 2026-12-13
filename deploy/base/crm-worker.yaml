@@ -1,0 +1,86 @@
+# Same image as the API, started in worker mode. Replicas are owned by KEDA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crm-worker
+  labels:
+    app.kubernetes.io/name: crm-worker
+    app.kubernetes.io/component: worker
+spec:
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crm-worker
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crm-worker
+        app.kubernetes.io/component: worker
+    spec:
+      serviceAccountName: crm-worker
+      automountServiceAccountToken: false
+      priorityClassName: crm-batch
+      # Long enough for an in-flight job to finish. Unfinished jobs are not
+      # acknowledged and are redelivered.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # Workers run on interruptible capacity.
+      nodeSelector:
+        tidewater.example/pool: worker
+      tolerations:
+        - key: tidewater.example/interruptible
+          operator: Exists
+          effect: NoSchedule
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: crm-worker
+      containers:
+        - name: crm-worker
+          image: ghcr.io/zakaridev27/crm-api
+          args: ["worker.js"]
+          ports:
+            - name: metrics
+              containerPort: 9090
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: crm-database
+                  key: url
+            - name: NATS_URL
+              value: nats://nats.crm-messaging.svc.cluster.local:4222
+            - name: NATS_STREAM
+              value: CRM_EVENTS
+            - name: NATS_CONSUMER
+              value: crm-worker
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 20
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

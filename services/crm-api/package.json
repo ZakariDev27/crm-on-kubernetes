@@ -1,0 +1,14 @@
+{
+  "name": "crm-api",
+  "version": "1.4.2",
+  "description": "Sample of the Tidewater CRM API: in-memory data, health, readiness and metrics endpoints",
+  "author": "ZakariDev27",
+  "license": "MIT",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

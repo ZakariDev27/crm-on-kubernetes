@@ -1,0 +1,130 @@
+# Default deny in both directions, then one rule per permitted flow. The allowed
+# flows are the arrows in architecture/05-security-and-compliance.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# Every pod may resolve DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crm-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crm-api
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:   # user traffic, from the gateway only
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:   # metrics scrape
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:     # managed PostgreSQL and Valkey, on the private data subnet
+        - ipBlock:
+            cidr: 10.20.40.0/24
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 6379
+    - to:     # NATS JetStream
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: crm-messaging
+      ports:
+        - protocol: TCP
+          port: 4222
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crm-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crm-web
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway-system
+      ports:
+        - protocol: TCP
+          port: 8080
+  # No egress beyond DNS: the UI tier calls nothing.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crm-worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: crm-worker
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.40.0/24
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: crm-messaging
+      ports:
+        - protocol: TCP
+          port: 4222
+    - to:     # the only path to the internet: an allow-listing egress gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: egress-system
+      ports:
+        - protocol: TCP
+          port: 3128

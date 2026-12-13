@@ -1,0 +1,30 @@
+# Node drains and cluster upgrades may never take more than a third of the API.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: crm-api
+spec:
+  minAvailable: 67%
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crm-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: crm-web
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crm-web
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: crm-worker
+spec:
+  maxUnavailable: 50%
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crm-worker

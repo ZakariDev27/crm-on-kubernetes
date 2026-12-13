@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: crm
+resources:
+  - namespace.yaml
+  - priorityclasses.yaml
+  - quota.yaml
+  - serviceaccounts.yaml
+  - externalsecrets.yaml
+  - crm-api.yaml
+  - crm-worker.yaml
+  - crm-web.yaml
+  - autoscaling.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+  - httproute.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: tidewater-crm
+      app.kubernetes.io/managed-by: argocd

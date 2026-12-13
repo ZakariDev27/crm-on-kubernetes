@@ -1,0 +1,8 @@
+# Maps the API's service account to its cloud identity. The annotation key
+# depends on the provider; this one is the Google Cloud form.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: crm-api
+  annotations:
+    iam.gke.io/gcp-service-account: crm-api@tidewater-prod.iam.gserviceaccount.com

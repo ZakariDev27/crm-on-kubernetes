@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CRM on Kubernetes</title>
+  <meta name="description" content="A reference architecture for a custom CRM on Kubernetes, with a working CRM and a simulated cluster you can break.">
+  <meta name="author" content="ZakariDev27">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-text">
+      <p class="kicker">Reference architecture by ZakariDev27</p>
+      <h1>A custom CRM on Kubernetes</h1>
+      <p class="lede">Use the CRM on the left. Watch the platform carry each request on the right, then fail a zone, send a load spike or ship a release.</p>
+    </div>
+    <nav class="masthead-links" aria-label="Repository">
+      <a href="https://github.com/ZakariDev27/crm-on-kubernetes#readme">Design documents</a>
+      <a href="https://github.com/ZakariDev27/crm-on-kubernetes/tree/main/deploy">Manifests</a>
+      <a href="https://github.com/ZakariDev27/crm-on-kubernetes/tree/main/architecture/adr">Decision records</a>
+    </nav>
+  </header>
+
+  <p class="sim-note" role="note">
+    <strong>This is a simulation.</strong> Everything runs in your browser and models the design in the repository. Timings are compressed about ten times. No live cluster is behind this page.
+  </p>
+
+  <main class="stage">
+    <!-- ================= CRM ================= -->
+    <section class="panel crm" aria-labelledby="crm-title">
+      <div class="app-bar">
+        <h2 id="crm-title"><span class="app-mark" aria-hidden="true"></span>Tidewater CRM</h2>
+        <div class="tabs" role="tablist" aria-label="CRM views">
+          <button role="tab" id="tab-pipeline" data-tab="pipeline" aria-selected="true">Pipeline</button>
+          <button role="tab" id="tab-accounts" data-tab="accounts" aria-selected="false">Accounts</button>
+          <button role="tab" id="tab-contacts" data-tab="contacts" aria-selected="false">Contacts</button>
+          <button role="tab" id="tab-activity" data-tab="activity" aria-selected="false">Activity</button>
+        </div>
+      </div>
+
+      <div class="crm-tools">
+        <label class="search">
+          <span class="visually-hidden">Search the current view</span>
+          <input type="search" id="crm-search" placeholder="Search deals, accounts, contacts" autocomplete="off">
+        </label>
+        <button class="btn primary" id="new-deal">New deal</button>
+        <button class="btn quiet" id="reset-crm" title="Restore the sample data">Reset data</button>
+      </div>
+
+      <dl class="kpis" id="crm-kpis"></dl>
+      <div id="crm-view" class="crm-view" role="tabpanel" tabindex="-1"></div>
+      <p class="fineprint">Sample data. The companies and people are invented. Changes are saved in this browser only.</p>
+    </section>
+
+    <!-- ================= Platform ================= -->
+    <section class="panel platform" aria-labelledby="platform-title">
+      <div class="platform-head">
+        <h2 id="platform-title">The platform underneath</h2>
+        <div class="platform-status">
+          <span class="pill" id="slo-pill" data-state="ok">Within SLO</span>
+          <span class="clock" id="sim-clock" title="Simulated time since start">T+00:00</span>
+        </div>
+      </div>
+
+      <div class="controls" role="group" aria-label="Failure and load scenarios">
+        <div class="control-row" id="zone-controls"></div>
+        <div class="control-row">
+          <button class="btn" id="ctl-spike" aria-pressed="false">Send 5× load</button>
+          <button class="btn" id="ctl-deploy">Ship a release</button>
+          <button class="btn" id="ctl-kill">Kill an API pod</button>
+          <button class="btn" id="ctl-broker">Break the broker</button>
+          <button class="btn quiet" id="ctl-reset">Reset cluster</button>
+        </div>
+        <p class="hint" id="hint" aria-live="polite">Pick a scenario, or move a deal in the CRM to send a request through the platform.</p>
+      </div>
+
+      <div class="tiles" id="tiles"></div>
+
+      <div class="trace" aria-live="polite">
+        <h3>Last request from the CRM</h3>
+        <div id="trace-body" class="trace-body"></div>
+      </div>
+
+      <div class="cluster">
+        <div class="cluster-head">
+          <h3>Cluster <code>prod-eu-1</code></h3>
+          <ul class="legend" aria-label="Workloads">
+            <li><i class="pod" data-wl="gateway"></i>gateway</li>
+            <li><i class="pod" data-wl="web"></i>crm-web</li>
+            <li><i class="pod" data-wl="api"></i>crm-api</li>
+            <li><i class="pod" data-wl="worker"></i>crm-worker</li>
+            <li><i class="pod" data-wl="nats"></i>nats</li>
+            <li><i class="pod" data-wl="api" data-phase="Starting"></i>starting</li>
+            <li><i class="pod" data-wl="api" data-new="true"></i>new version</li>
+          </ul>
+        </div>
+        <div class="zones" id="zones"></div>
+        <div class="pending" id="pending"></div>
+      </div>
+
+      <div class="services" id="services"></div>
+
+      <div class="events">
+        <h3>Events</h3>
+        <ol id="event-log" class="event-log" aria-live="off"></ol>
+      </div>
+    </section>
+  </main>
+
+  <section class="brief" aria-labelledby="brief-title">
+    <h2 id="brief-title">The design in brief</h2>
+    <p class="brief-intro">Tidewater is a fictional distributor with 1,200 CRM users. These five decisions shape the rest of the design. Each links to the record that argues it.</p>
+    <ol class="decisions">
+      <li data-adr="ADR 0001">
+        <h3><a href="https://github.com/ZakariDev27/crm-on-kubernetes/blob/main/architecture/adr/0001-modular-monolith.md">A modular monolith, not microservices</a></h3>
+        <p>One team owns the product. One deployable with enforced module boundaries gives them scale without a distributed system to operate.</p>
+      </li>
+      <li data-adr="ADR 0002">
+        <h3><a href="https://github.com/ZakariDev27/crm-on-kubernetes/blob/main/architecture/adr/0002-managed-postgresql.md">State lives outside the cluster</a></h3>
+        <p>PostgreSQL and the cache are managed services. Losing the cluster means a redeploy from Git, with nothing to restore.</p>
+      </li>
+      <li data-adr="ADR 0003">
+        <h3><a href="https://github.com/ZakariDev27/crm-on-kubernetes/blob/main/architecture/adr/0003-transactional-outbox.md">Every async effect goes through an outbox</a></h3>
+        <p>The event commits with the change that caused it, so the broker is allowed to fail. Try <em>Break the broker</em> above.</p>
+      </li>
+      <li data-adr="ADR 0005">
+        <h3><a href="https://github.com/ZakariDev27/crm-on-kubernetes/blob/main/architecture/adr/0005-gitops-delivery.md">Git is the only way to change production</a></h3>
+        <p>Argo CD reconciles the cluster to the repository. Promotion is a merge, rollback is a revert, and nobody holds standing access.</p>
+      </li>
+      <li data-adr="ADR 0006">
+        <h3><a href="https://github.com/ZakariDev27/crm-on-kubernetes/blob/main/architecture/adr/0006-zero-trust-defaults.md">Zero-trust defaults inside the cluster</a></h3>
+        <p>Default-deny networking, restricted pods, workload identity and signed images, without the running cost of a service mesh.</p>
+      </li>
+    </ol>
+
+    <div class="targets">
+      <h3>What the design is held to</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Quality</th><th scope="col">Target</th><th scope="col">How the demo shows it</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Availability</th><td>99.9% a month</td><td>Fail a zone. Pods reschedule and the SLO pill stays green or recovers in seconds.</td></tr>
+            <tr><th scope="row">Latency</th><td>95% under 400 ms</td><td>Send 5× load. Latency climbs until new pods are ready, then settles.</td></tr>
+            <tr><th scope="row">Deployability</th><td>Zero-downtime releases</td><td>Ship a release. Ready pods never drop below the desired count.</td></tr>
+            <tr><th scope="row">Durability</th><td>No committed change lost</td><td>Fail zone a while moving deals. Writes retry and apply once after failover.</td></tr>
+            <tr><th scope="row">Recovery</th><td>RPO 5 min, RTO 60 min</td><td>Not simulated. See the regional recovery runbook in the documents.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>Designed and written by ZakariDev27. <a href="https://github.com/ZakariDev27/crm-on-kubernetes">Source on GitHub</a>, MIT licensed.</p>
+  </footer>
+
+  <dialog id="deal-dialog" aria-labelledby="deal-dialog-title">
+    <form method="dialog" id="deal-form">
+      <h2 id="deal-dialog-title">New deal</h2>
+      <label for="deal-name">Deal name</label>
+      <input id="deal-name" name="name" required maxlength="60" placeholder="Conveyor belt renewal">
+      <label for="deal-account">Account</label>
+      <select id="deal-account" name="accountId" required></select>
+      <label for="deal-amount">Value in euros</label>
+      <input id="deal-amount" name="amount" type="number" min="0" step="500" required value="25000">
+      <label for="deal-owner">Owner</label>
+      <select id="deal-owner" name="owner" required></select>
+      <div class="dialog-actions">
+        <button class="btn quiet" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="save" id="deal-save">Create deal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="cluster.js"></script>
+  <script src="crm.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
